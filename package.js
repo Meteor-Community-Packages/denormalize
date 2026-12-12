@@ -11,7 +11,7 @@ Package.describe({
 });
 
 const npmPackages = {
-  lodash: '4.17.21',
+  lodash: '4.18.1',
 };
 
 Package.onUse(function (api) {
