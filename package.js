@@ -1,6 +1,6 @@
 Package.describe({
   name: 'herteby:denormalize',
-  version: '0.7.0',
+  version: '0.7.1',
   // Brief, one-line summary of the package.
   summary: 'Simple denormalization for Meteor',
   // URL to the Git repository containing the source code for this package.
@@ -11,7 +11,7 @@ Package.describe({
 });
 
 const npmPackages = {
-  lodash: '4.17.21',
+  lodash: '4.18.1',
 };
 
 Package.onUse(function (api) {
