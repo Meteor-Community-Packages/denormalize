@@ -1,4 +1,10 @@
-import _ from 'lodash';
+import compact from 'lodash/compact';
+import get from 'lodash/get';
+import includes from 'lodash/includes';
+import intersection from 'lodash/intersection';
+import map from 'lodash/map';
+import pick from 'lodash/pick';
+import uniq from 'lodash/uniq';
 import { addMigration } from './migrations.js';
 import { check, Match } from 'meteor/check';
 import { cacheUpdateOptions } from './updateOptions.js';
@@ -16,15 +22,15 @@ Mongo.Collection.prototype.cacheField = async function (options) {
   const collection = this;
   let cacheField = options.cacheField;
   let fields = options.fields;
-  let topFields = _.uniq(_.map(fields, (field) => field.split('.')[0]));
+  let topFields = uniq(map(fields, (field) => field.split('.')[0]));
   let transform = options.transform;
   if (!transform) {
     transform = function (doc) {
-      return _.compact(_.map(fields, (field) => _.get(doc, field))).join(', ');
+      return compact(map(fields, (field) => get(doc, field))).join(', ');
     };
   }
 
-  if (_.includes(topFields, cacheField.split(/[.:]/)[0])) {
+  if (includes(topFields, cacheField.split(/[.:]/)[0])) {
     throw new Error(
       'watching the cacheField for changes would cause an infinite loop',
     );
@@ -32,7 +38,7 @@ Mongo.Collection.prototype.cacheField = async function (options) {
 
   async function insertHook(userid, doc) {
     await collection.updateAsync(doc._id, {
-      $set: { [cacheField]: await transform(_.pick(doc, fields)) },
+      $set: { [cacheField]: await transform(pick(doc, fields)) },
     }, cacheUpdateOptions(options));
   }
 
@@ -41,10 +47,10 @@ Mongo.Collection.prototype.cacheField = async function (options) {
   collection.after.insert(insertHook);
 
   collection.after.update(function (userId, doc, changedFields) {
-    if (_.intersection(changedFields, topFields).length) {
+    if (intersection(changedFields, topFields).length) {
       Meteor.defer(async () => {
         await collection.updateAsync(doc._id, {
-          $set: { [cacheField]: await transform(_.pick(doc, fields)) },
+          $set: { [cacheField]: await transform(pick(doc, fields)) },
         }, cacheUpdateOptions(options));
       });
     }
