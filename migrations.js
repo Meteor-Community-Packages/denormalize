@@ -1,4 +1,5 @@
-import _ from 'lodash';
+import clone from 'lodash/clone';
+import find from 'lodash/find';
 import { Mongo } from 'meteor/mongo';
 
 export const MigrationHistory = new Mongo.Collection('_cacheMigrations');
@@ -6,7 +7,7 @@ export const MigrationHistory = new Mongo.Collection('_cacheMigrations');
 let migrations = [];
 
 export function addMigration(collection, insertFn, options) {
-  let opts = _.clone(options);
+  let opts = clone(options);
   if (opts.collection) {
     //prevent Error: Converting circular structure to JSON
     opts.collection = opts.collection._name;
@@ -22,7 +23,7 @@ export function addMigration(collection, insertFn, options) {
 }
 
 export async function migrate(collectionName, cacheField, selector) {
-  let migration = _.find(migrations, { collectionName, cacheField });
+  let migration = find(migrations, { collectionName, cacheField });
   if (!migration) {
     throw new Error(
       'no migration found for ' + collectionName + ' - ' + cacheField,

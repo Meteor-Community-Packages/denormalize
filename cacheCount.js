@@ -1,4 +1,8 @@
-import _ from 'lodash';
+import get from 'lodash/get';
+import intersection from 'lodash/intersection';
+import merge from 'lodash/merge';
+import union from 'lodash/union';
+import uniq from 'lodash/uniq';
 import { addMigration } from './migrations.js';
 import { check, Match } from 'meteor/check';
 
@@ -19,8 +23,8 @@ Mongo.Collection.prototype.cacheCount = function (options) {
   let selector = options.selector || {};
   let cacheField = options.cacheField;
   let referenceField = options.referenceField;
-  let watchedFields = _.union([referenceField], Object.keys(selector));
-  const topFields = _.uniq(watchedFields.map(field => field.split('.')[0]));
+  let watchedFields = union([referenceField], Object.keys(selector));
+  const topFields = uniq(watchedFields.map(field => field.split('.')[0]));
 
   if (referenceField.split(/[.:]/)[0] == cacheField.split(/[.:]/)[0]) {
     throw new Error(
@@ -29,9 +33,9 @@ Mongo.Collection.prototype.cacheCount = function (options) {
   }
 
   async function update(child) {
-    let ref = _.get(child, referenceField);
+    let ref = get(child, referenceField);
     if (ref) {
-      let select = _.merge(selector, { [referenceField]: ref });
+      let select = merge(selector, { [referenceField]: ref });
       await parentCollection.updateAsync(
         { _id: ref },
         {
@@ -44,7 +48,7 @@ Mongo.Collection.prototype.cacheCount = function (options) {
   }
 
   async function insert(userId, parent) {
-    let select = _.merge(selector, { [referenceField]: parent._id });
+    let select = merge(selector, { [referenceField]: parent._id });
     await parentCollection.updateAsync(parent._id, {
       $set: { [cacheField]: await childCollection.find(select).countAsync() },
     });
@@ -59,7 +63,7 @@ Mongo.Collection.prototype.cacheCount = function (options) {
   });
 
   childCollection.after.update(async function (userId, child, changedFields) {
-    if (_.intersection(changedFields, topFields).length) {
+    if (intersection(changedFields, topFields).length) {
       await update(child);
       await update(this.previous);
     }
