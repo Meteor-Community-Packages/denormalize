@@ -181,7 +181,9 @@ Meteor.users.cacheField({
   </tr>
 </table>
 
-**Note:** The transform function could also fetch data from other collections or through HTTP if you wanted, as long as it's done synchronously.
+A transform may return a value or a promise. Returning `undefined` skips the
+write and preserves any previous cached value. Return `null` to store an
+explicit empty value.
 
 ## Cache write options
 

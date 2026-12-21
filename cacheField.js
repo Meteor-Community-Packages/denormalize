@@ -36,23 +36,23 @@ Mongo.Collection.prototype.cacheField = async function (options) {
     );
   }
 
-  async function insertHook(userid, doc) {
-    await collection.updateAsync(doc._id, {
-      $set: { [cacheField]: await transform(pick(doc, fields)) },
-    }, cacheUpdateOptions(options));
+  async function updateField(userId, doc) {
+    const value = await transform(pick(doc, fields));
+    if (value === undefined) return;
+
+    await collection.updateAsync(
+      doc._id,
+      { $set: { [cacheField]: value } },
+      cacheUpdateOptions(options),
+    );
   }
 
-  addMigration(collection, insertHook, options);
-
-  collection.after.insert(insertHook);
+  addMigration(collection, updateField, options);
+  collection.after.insert(updateField);
 
   collection.after.update(function (userId, doc, changedFields) {
     if (intersection(changedFields, topFields).length) {
-      Meteor.defer(async () => {
-        await collection.updateAsync(doc._id, {
-          $set: { [cacheField]: await transform(pick(doc, fields)) },
-        }, cacheUpdateOptions(options));
-      });
+      Meteor.defer(() => updateField(userId, doc));
     }
   });
 };

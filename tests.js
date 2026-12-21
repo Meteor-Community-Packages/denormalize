@@ -1891,3 +1891,37 @@ describe('cache write options', function () {
     assert.include(writes.at(-1).options, { bypassCollection2: true, validate: false });
   });
 });
+
+describe('optional cacheField transforms', function () {
+  it('skips undefined on insert, deferred update and migration, but stores falsy values', async function () {
+    const docs = new Mongo.Collection('cache_optional_transform');
+    await docs.removeAsync({});
+    let signal;
+    const transformed = new Promise(resolve => { signal = resolve; });
+    await docs.cacheField({
+      fields: ['value'],
+      cacheField: 'cached',
+      async transform({ value }) {
+        if (value === 'skip') {
+          signal();
+          return undefined;
+        }
+        return value;
+      },
+    });
+
+    const empty = await docs.insertAsync({ name: 'empty' });
+    assert.notProperty(await docs.findOneAsync(empty), 'cached');
+    for (const value of [false, null, 0, '']) {
+      const id = await docs.insertAsync({ value });
+      assert.strictEqual((await docs.findOneAsync(id)).cached, value);
+    }
+
+    const id = await docs.insertAsync({ value: 'original' });
+    await docs.updateAsync(id, { $set: { value: 'skip' } });
+    await transformed;
+    await migrate(docs._name, 'cached', { _id: id });
+    assert.equal((await docs.findOneAsync(id)).cached, 'original');
+    await docs.removeAsync({});
+  });
+});
