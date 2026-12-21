@@ -1,50 +1,53 @@
-import _ from 'lodash'
-import {addMigration} from './migrations.js'
+import _ from 'lodash';
+import { addMigration } from './migrations.js';
+import { check, Match } from 'meteor/check';
+import { Meteor } from 'meteor/meteor';
 
-Mongo.Collection.prototype.cacheField = function(options) {
-
+Mongo.Collection.prototype.cacheField = async function (options) {
   check(options, {
-    cacheField:String,
-    fields:[String],
-    transform:Match.Optional(Function),
-    updateOptions:Match.Optional(Object)
-  })
+    cacheField: String,
+    fields: [String],
+    transform: Match.Optional(Function),
+    bypassSchema: Match.Optional(Boolean),
+  });
 
-  let collection = this
-  let cacheField = options.cacheField
-  let fields = options.fields
-  let topFields = _.uniq(_.map(fields, field => field.split('.')[0]))
-  let transform = options.transform
-  if(!transform) {
-    transform = function(doc) {
-      return _.compact(_.map(fields, field => _.get(doc, field))).join(', ')
+  let collection =
+    options.bypassSchema && Package['aldeed:collection2']
+      ? this._collection
+      : this;
+  let cacheField = options.cacheField;
+  let fields = options.fields;
+  let topFields = _.uniq(_.map(fields, (field) => field.split('.')[0]));
+  let transform = options.transform;
+  if (!transform) {
+    transform = function (doc) {
+      return _.compact(_.map(fields, (field) => _.get(doc, field))).join(', ');
+    };
+  }
+
+  if (_.includes(topFields, cacheField.split(/[.:]/)[0])) {
+    throw new Error(
+      'watching the cacheField for changes would cause an infinite loop',
+    );
+  }
+
+  async function insertHook(userid, doc) {
+    await collection.updateAsync(doc._id, {
+      $set: { [cacheField]: await transform(_.pick(doc, fields)) },
+    });
+  }
+
+  addMigration(collection, insertHook, options);
+
+  collection.after.insert(insertHook);
+
+  collection.after.update(function (userId, doc, changedFields) {
+    if (_.intersection(changedFields, topFields).length) {
+      Meteor.defer(async () => {
+        await collection.updateAsync(doc._id, {
+          $set: { [cacheField]: await transform(_.pick(doc, fields)) },
+        });
+      });
     }
-  }
-
-  if(_.includes(topFields, cacheField.split(/[.:]/)[0])){
-    throw new Error('watching the cacheField for changes would cause an infinite loop')
-  }
-
-  function insert(doc) {
-    const value = transform(_.pick(doc, fields));
-    if (!_.isUndefined(value)) {
-      collection.update(doc._id, {$set:{[cacheField]: value}}, options.updateOptions)
-    }
-  }
-
-  function insertHook(userId, doc){
-    insert(doc);
-  }
-
-  addMigration(collection, insertHook, options)
-
-  collection.after.insert(insertHook)
-
-  collection.after.update((userId, doc, changedFields) => {
-    if(_.intersection(changedFields, topFields).length){
-      Meteor.defer(()=>{
-        insert(doc)
-      })
-    }
-  })  
-}
+  });
+};
