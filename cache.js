@@ -1,6 +1,7 @@
 import { addMigration, autoMigrate, migrate } from './migrations.js';
 import _ from 'lodash';
 import { check, Match } from 'meteor/check';
+import { cacheUpdateOptions } from './updateOptions.js';
 
 export { migrate, autoMigrate };
 
@@ -34,15 +35,12 @@ Mongo.Collection.prototype.cache = function (options) {
     referenceField: String,
     cacheField: String,
     bypassSchema: Match.Optional(Boolean),
+    updateOptions: Match.Optional(Object),
   });
   if (options.type == 'inverse') options.type = 'inversed'; //Not sure which is best, so why not support both and be typo-friendly
   if (options.type == 'many-inverse') options.type = 'many-inversed';
 
-  //Bypass collection2 schemas
-  let parentCollection =
-    options.bypassSchema && Package['aldeed:collection2']
-      ? this._collection
-      : this;
+  const parentCollection = this;
   let childCollection = options.collection;
   let type = options.type;
   let referenceField = options.referenceField;
@@ -109,7 +107,7 @@ Mongo.Collection.prototype.cache = function (options) {
         if (child) {
           await parentCollection.updateAsync(parent._id, {
             $set: { [cacheField]: child },
-          });
+          }, cacheUpdateOptions(options));
         }
       }
     };
@@ -131,11 +129,11 @@ Mongo.Collection.prototype.cache = function (options) {
         if (child) {
           await parentCollection.updateAsync(parent._id, {
             $set: { [cacheField]: child },
-          });
+          }, cacheUpdateOptions(options));
         } else {
           await parentCollection.updateAsync(parent._id, {
             $unset: { [cacheField]: 1 },
-          });
+          }, cacheUpdateOptions(options));
         }
       }
     });
@@ -145,7 +143,7 @@ Mongo.Collection.prototype.cache = function (options) {
       await parentCollection.updateAsync(
         { [referenceField]: child._id },
         { $set: { [cacheField]: pickedChild } },
-        { multi: true },
+        cacheUpdateOptions(options, true),
       );
     });
 
@@ -158,7 +156,7 @@ Mongo.Collection.prototype.cache = function (options) {
           await parentCollection.updateAsync(
             { [referenceField]: child._id },
             { $set: { [cacheField]: pickedChild } },
-            { multi: true },
+            cacheUpdateOptions(options, true),
           );
         }
       }
@@ -168,7 +166,7 @@ Mongo.Collection.prototype.cache = function (options) {
       await parentCollection.updateAsync(
         { [referenceField]: child._id },
         { $unset: { [cacheField]: 1 } },
-        { multi: true },
+        cacheUpdateOptions(options, true),
       );
     });
   } else if (type == 'many') {
@@ -180,11 +178,11 @@ Mongo.Collection.prototype.cache = function (options) {
           .fetchAsync();
         await parentCollection.updateAsync(parent._id, {
           $set: { [cacheField]: children },
-        });
+        }, cacheUpdateOptions(options));
       } else {
         await parentCollection.updateAsync(parent._id, {
           $set: { [cacheField]: [] },
-        });
+        }, cacheUpdateOptions(options));
       }
     };
     addMigration(parentCollection, insert, options);
@@ -203,11 +201,11 @@ Mongo.Collection.prototype.cache = function (options) {
             .fetchAsync();
           await parentCollection.updateAsync(parent._id, {
             $set: { [cacheField]: children },
-          });
+          }, cacheUpdateOptions(options));
         } else {
           await parentCollection.updateAsync(parent._id, {
             $set: { [cacheField]: [] },
-          });
+          }, cacheUpdateOptions(options));
         }
       }
     });
@@ -217,7 +215,7 @@ Mongo.Collection.prototype.cache = function (options) {
       await parentCollection.updateAsync(
         { [referencePath]: child._id },
         { $push: { [cacheField]: pickedChild } },
-        { multi: true },
+        cacheUpdateOptions(options, true),
       );
     });
 
@@ -233,11 +231,11 @@ Mongo.Collection.prototype.cache = function (options) {
             if (index > -1) {
               await parentCollection.updateAsync(parent._id, {
                 $set: { [cacheField + '.' + index]: pickedChild },
-              });
+              }, cacheUpdateOptions(options));
             } else {
               await parentCollection.updateAsync(parent._id, {
                 $push: { [cacheField]: pickedChild },
-              });
+              }, cacheUpdateOptions(options));
             }
           });
       }
@@ -247,7 +245,7 @@ Mongo.Collection.prototype.cache = function (options) {
       await parentCollection.updateAsync(
         { [referencePath]: child._id },
         { $pull: { [cacheField]: { _id: child._id } } },
-        { multi: true },
+        cacheUpdateOptions(options, true),
       );
     });
   } else if (type == 'inversed') {
@@ -257,7 +255,7 @@ Mongo.Collection.prototype.cache = function (options) {
         .fetchAsync();
       await parentCollection.updateAsync(parent._id, {
         $set: { [cacheField]: children },
-      });
+      }, cacheUpdateOptions(options));
     };
     addMigration(parentCollection, insert, options);
 
@@ -275,11 +273,11 @@ Mongo.Collection.prototype.cache = function (options) {
             .fetchAsync();
           await parentCollection.updateAsync(parent._id, {
             $set: { [cacheField]: children },
-          });
+          }, cacheUpdateOptions(options));
         } else {
           await parentCollection.updateAsync(parent._id, {
             $set: { [cacheField]: [] },
-          });
+          }, cacheUpdateOptions(options));
         }
       }
     });
@@ -290,6 +288,7 @@ Mongo.Collection.prototype.cache = function (options) {
         await parentCollection.updateAsync(
           { _id: _.get(child, referenceField) },
           { $push: { [cacheField]: pickedChild } },
+          cacheUpdateOptions(options),
         );
       }
     });
@@ -302,6 +301,7 @@ Mongo.Collection.prototype.cache = function (options) {
           await parentCollection.updateAsync(
             { _id: previousId },
             { $pull: { [cacheField]: { _id: child._id } } },
+            cacheUpdateOptions(options),
           );
         }
         await parentCollection
@@ -313,11 +313,11 @@ Mongo.Collection.prototype.cache = function (options) {
             if (index > -1) {
               await parentCollection.updateAsync(parent._id, {
                 $set: { [cacheField + '.' + index]: pickedChild },
-              });
+              }, cacheUpdateOptions(options));
             } else {
               await parentCollection.updateAsync(parent._id, {
                 $push: { [cacheField]: pickedChild },
-              });
+              }, cacheUpdateOptions(options));
             }
           });
       }
@@ -327,6 +327,7 @@ Mongo.Collection.prototype.cache = function (options) {
       await parentCollection.updateAsync(
         { _id: _.get(child, referenceField) },
         { $pull: { [cacheField]: { _id: child._id } } },
+        cacheUpdateOptions(options),
       );
     });
   } else if (type == 'many-inversed') {
@@ -336,7 +337,7 @@ Mongo.Collection.prototype.cache = function (options) {
         .fetchAsync();
       await parentCollection.updateAsync(parent._id, {
         $set: { [cacheField]: children },
-      });
+      }, cacheUpdateOptions(options));
     };
     addMigration(parentCollection, insert, options);
 
@@ -353,7 +354,7 @@ Mongo.Collection.prototype.cache = function (options) {
           .fetchAsync();
         await parentCollection.updateAsync(parent._id, {
           $set: { [cacheField]: children },
-        });
+        }, cacheUpdateOptions(options));
       }
     });
 
@@ -364,7 +365,7 @@ Mongo.Collection.prototype.cache = function (options) {
         await parentCollection.updateAsync(
           { _id: { $in: references } },
           { $push: { [cacheField]: pickedChild } },
-          { multi: true },
+          cacheUpdateOptions(options, true),
         );
       }
     });
@@ -378,7 +379,7 @@ Mongo.Collection.prototype.cache = function (options) {
           await parentCollection.updateAsync(
             { _id: { $in: previousIds } },
             { $pull: { [cacheField]: { _id: child._id } } },
-            { multi: true },
+            cacheUpdateOptions(options, true),
           );
         }
         if (references.length) {
@@ -392,11 +393,11 @@ Mongo.Collection.prototype.cache = function (options) {
               if (index > -1) {
                 await parentCollection.updateAsync(parent._id, {
                   $set: { [cacheField + '.' + index]: pickedChild },
-                });
+                }, cacheUpdateOptions(options));
               } else {
                 await parentCollection.updateAsync(parent._id, {
                   $push: { [cacheField]: pickedChild },
-                });
+                }, cacheUpdateOptions(options));
               }
             });
         }
@@ -409,7 +410,7 @@ Mongo.Collection.prototype.cache = function (options) {
         await parentCollection.updateAsync(
           { _id: { $in: references } },
           { $pull: { [cacheField]: { _id: child._id } } },
-          { multi: true },
+          cacheUpdateOptions(options, true),
         );
       }
     });

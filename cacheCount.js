@@ -1,6 +1,7 @@
 import _ from 'lodash';
 import { addMigration } from './migrations.js';
 import { check, Match } from 'meteor/check';
+import { cacheUpdateOptions } from './updateOptions.js';
 
 Mongo.Collection.prototype.cacheCount = function (options) {
   check(options, {
@@ -9,12 +10,10 @@ Mongo.Collection.prototype.cacheCount = function (options) {
     referenceField: String,
     selector: Match.Optional(Object),
     bypassSchema: Match.Optional(Boolean),
+    updateOptions: Match.Optional(Object),
   });
 
-  let parentCollection =
-    options.bypassSchema && Package['aldeed:collection2']
-      ? this._collection
-      : this;
+  const parentCollection = this;
   let childCollection = options.collection;
   let selector = options.selector || {};
   let cacheField = options.cacheField;
@@ -39,6 +38,7 @@ Mongo.Collection.prototype.cacheCount = function (options) {
             [cacheField]: await childCollection.find(select).countAsync(),
           },
         },
+        cacheUpdateOptions(options),
       );
     }
   }
@@ -47,7 +47,7 @@ Mongo.Collection.prototype.cacheCount = function (options) {
     let select = _.merge(selector, { [referenceField]: parent._id });
     await parentCollection.updateAsync(parent._id, {
       $set: { [cacheField]: await childCollection.find(select).countAsync() },
-    });
+    }, cacheUpdateOptions(options));
   }
 
   addMigration(parentCollection, insert, options);

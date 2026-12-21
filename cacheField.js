@@ -1,6 +1,7 @@
 import _ from 'lodash';
 import { addMigration } from './migrations.js';
 import { check, Match } from 'meteor/check';
+import { cacheUpdateOptions } from './updateOptions.js';
 import { Meteor } from 'meteor/meteor';
 
 Mongo.Collection.prototype.cacheField = async function (options) {
@@ -9,12 +10,10 @@ Mongo.Collection.prototype.cacheField = async function (options) {
     fields: [String],
     transform: Match.Optional(Function),
     bypassSchema: Match.Optional(Boolean),
+    updateOptions: Match.Optional(Object),
   });
 
-  let collection =
-    options.bypassSchema && Package['aldeed:collection2']
-      ? this._collection
-      : this;
+  const collection = this;
   let cacheField = options.cacheField;
   let fields = options.fields;
   let topFields = _.uniq(_.map(fields, (field) => field.split('.')[0]));
@@ -34,7 +33,7 @@ Mongo.Collection.prototype.cacheField = async function (options) {
   async function insertHook(userid, doc) {
     await collection.updateAsync(doc._id, {
       $set: { [cacheField]: await transform(_.pick(doc, fields)) },
-    });
+    }, cacheUpdateOptions(options));
   }
 
   addMigration(collection, insertHook, options);
@@ -46,7 +45,7 @@ Mongo.Collection.prototype.cacheField = async function (options) {
       Meteor.defer(async () => {
         await collection.updateAsync(doc._id, {
           $set: { [cacheField]: await transform(_.pick(doc, fields)) },
-        });
+        }, cacheUpdateOptions(options));
       });
     }
   });
