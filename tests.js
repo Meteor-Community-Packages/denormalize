@@ -1831,3 +1831,63 @@ describe('Recursive caching', function () {
     });
   });
 });
+
+describe('cache write options', function () {
+  const parents = new Mongo.Collection('cache_option_parents');
+  const children = new Mongo.Collection('cache_option_children');
+  const writes = [];
+  const update = parents.updateAsync.bind(parents);
+
+  before(async function () {
+    await parents.removeAsync({});
+    await children.removeAsync({});
+    parents.updateAsync = (selector, modifier, options) => {
+      writes.push({ modifier, options: { ...options } });
+      return update(selector, modifier, options);
+    };
+  });
+
+  after(async function () {
+    parents.updateAsync = update;
+    await parents.removeAsync({});
+    await children.removeAsync({});
+  });
+
+  it('passes options to every matching parent without mutating the caller or upserting', async function () {
+    const updateOptions = Object.freeze({ getAutoValues: false, multi: false, upsert: true });
+    parents.cache({
+      type: 'one', collection: children, fields: ['name'],
+      referenceField: 'childId', cacheField: 'child', updateOptions,
+    });
+    await parents.insertAsync({ childId: 'linked' });
+    await parents.insertAsync({ childId: 'linked' });
+    await children.insertAsync({ _id: 'linked', name: 'first' });
+    assert.equal(await parents.find({ 'child.name': 'first' }).countAsync(), 2);
+    assert.include(writes.at(-1).options, { getAutoValues: false, multi: true, upsert: false });
+    await children.insertAsync({ _id: 'unlinked', name: 'other' });
+    assert.equal(await parents.find().countAsync(), 2);
+
+    await migrate(parents._name, 'child');
+    assert.include(writes.at(-1).options, { getAutoValues: false, multi: false, upsert: false });
+    await children.removeAsync('linked');
+    assert.equal(await parents.find({ child: { $exists: true } }).countAsync(), 0);
+    assert.include(writes.at(-1).options, { getAutoValues: false, multi: true });
+  });
+
+  it('keeps hooks active for legacy bypass and forwards explicit options to count and field writes', async function () {
+    parents.cacheCount({
+      collection: children, referenceField: 'parentId', cacheField: 'childCount',
+      bypassSchema: true, updateOptions: { validate: false },
+    });
+    await parents.cacheField({
+      fields: ['name'], cacheField: 'label', bypassSchema: true,
+      updateOptions: { bypassCollection2: false, getAutoValues: false },
+    });
+    const id = await parents.insertAsync({ name: 'parent' });
+    const fieldWrite = writes.find(({ modifier }) => modifier.$set?.label === 'parent');
+    assert.include(fieldWrite.options, { bypassCollection2: false, getAutoValues: false });
+    await children.insertAsync({ parentId: id });
+    assert.equal((await parents.findOneAsync(id)).childCount, 1);
+    assert.include(writes.at(-1).options, { bypassCollection2: true, validate: false });
+  });
+});

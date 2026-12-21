@@ -70,9 +70,14 @@ Posts.cache({
     <td>The field on the parent where children are cached. Can be a nested field, like <code>'caches.field'</code>, but it can not be in the same top level field as the referenceField. For <code>type:'one'</code>, cacheField will store a single child. For all others, it will store an array of children.</td>
   </tr>
   <tr>
+    <td>updateOptions</td>
+    <td>Object (optional)</td>
+    <td>Options passed to <code>updateAsync</code> for cache writes. See <a href="#cache-write-options">cache write options</a>.</td>
+  </tr>
+  <tr>
     <td>bypassSchema</td>
     <td>Boolean (optional)</td>
-    <td>If set to true, it will bypass any <a href="https://github.com/aldeed/meteor-collection2">collection2</a> schema that may exist. Otherwise you must add the cacheField to your schema.</td>
+    <td>Legacy shorthand for <code>updateOptions: { bypassCollection2: true }</code>.</td>
   </tr>
 </table>
 
@@ -121,9 +126,14 @@ cacheCount() can be used on "inverse" and "many-inverse" relationships
     <td>Can be used to filter the counted documents. <code>[referenceField]:parent._id</code> will always be included though.</td>
   </tr>
   <tr>
+    <td>updateOptions</td>
+    <td>Object (optional)</td>
+    <td>Options passed to <code>updateAsync</code> for cache writes. See <a href="#cache-write-options">cache write options</a>.</td>
+  </tr>
+  <tr>
     <td>bypassSchema</td>
     <td>Boolean (optional)</td>
-    <td>If set to true, it will bypass any <a href="https://github.com/aldeed/meteor-collection2">collection2</a> schema that may exist. Otherwise you must add the cacheField to your schema.</td>
+    <td>Legacy shorthand for <code>updateOptions: { bypassCollection2: true }</code>.</td>
   </tr>
 </table>
 
@@ -160,13 +170,32 @@ Meteor.users.cacheField({
     <td>The function used to compute the result. If not defined, the default is to return a string of all watched fields concatenated with <code>', '</code><br>The document provided to the function only contains the fields specified in <code>fields</code></td>
   </tr>
   <tr>
+    <td>updateOptions</td>
+    <td>Object (optional)</td>
+    <td>Options passed to <code>updateAsync</code> for cache writes. See <a href="#cache-write-options">cache write options</a>.</td>
+  </tr>
+  <tr>
     <td>bypassSchema</td>
     <td>Boolean (optional)</td>
-    <td>If set to true, it will bypass any <a href="https://github.com/aldeed/meteor-collection2">collection2</a> schema that may exist. Otherwise you must add the cacheField to your schema.</td>
+    <td>Legacy shorthand for <code>updateOptions: { bypassCollection2: true }</code>.</td>
   </tr>
 </table>
 
 **Note:** The transform function could also fetch data from other collections or through HTTP if you wanted, as long as it's done synchronously.
+
+## Cache write options
+
+`cache`, `cacheCount` and `cacheField` pass `updateOptions` to the collection's
+`updateAsync` method for hook and migration writes. For example, with Collection2,
+`updateOptions: { getAutoValues: false }` prevents cache writes from changing
+an `updatedAt` field that uses an autoValue.
+
+Use `updateOptions: { bypassCollection2: true }` to skip Collection2 processing
+while keeping collection hooks active. An explicit `bypassCollection2` value
+takes precedence over the legacy `bypassSchema` flag. Only use trusted options
+because these writes run on the server. Denormalize controls `multi` and
+disables `upsert` so cache writes update all matching parents and never insert
+missing ones.
 
 ## Migration
 
